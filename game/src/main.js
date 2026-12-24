@@ -23,6 +23,8 @@ let keys = {}, mouse = { x: 0, y: 0, down: false };
 let slimes = L.SLIMES.map((s, i) => ({ x: s.x, y: s.y, hp: 3, ph: i * 1.7, vx: 0, vy: 0 }));
 let particles = [], swingT = 0, hurtT = 0, horse = { x: 905, y: 1680 }, boat = { x: 1785, y: 1460 };
 let audio = null, muted = false;
+let zoom = 1; // mouse wheel / +/- : 0.45 panorama .. 1.35 close
+let guide = { talk: false, ride: false, map: false }; // opening checklist
 
 function beep(freq, dur = 0.12, type = 'sine', gain = 0.05) {
   if (muted || shot) return;
@@ -41,7 +43,13 @@ function showBanner(text) { banner = text; bannerT = 3.4; }
 
 // ---- staged screenshot scenes (real renders of the same world) ----
 function stage(name) {
-  if (name === 'town') {
+  if (name === 'hero') {
+    st.x = 1760; st.y = 1300; st.mode = 'horse'; st.face = 1; st.time = 0.42; st.coins = 86;
+    st.quest = 2; st.questStage = 'gather'; st.gathered = 2; st.done = ['oil', 'herbs'];
+    st.discovered = L.LANDMARKS.map(l => l.id);
+    guide = { talk: true, ride: true, map: true }; zoom = 0.48;
+    showToast('Eight districts, one river, one beacon — the whole vale at a glance');
+  } else if (name === 'town') {
     st.x = 760; st.y = 1610; st.mode = 'foot'; st.time = 0.36;
     st.quest = 0; st.questStage = 'deliver'; st.coins = 12;
     st.discovered = ['town', 'harbor', 'forest'];
@@ -50,22 +58,26 @@ function stage(name) {
     st.x = 1760; st.y = 1360; st.mode = 'horse'; st.time = 0.42; st.coins = 86;
     st.quest = 2; st.questStage = 'gather'; st.gathered = 2; st.done = ['oil', 'herbs'];
     st.discovered = L.LANDMARKS.map(l => l.id);
+    guide = { talk: true, ride: true, map: true };
     screen = 'map';
   } else if (name === 'ride') {
     st.x = 1752; st.y = 1300; st.mode = 'horse'; st.face = 1; st.time = 0.55; st.coins = 88;
     st.quest = 2; st.questStage = 'gather'; st.gathered = 2; st.done = ['oil', 'herbs'];
     st.discovered = ['town', 'forest', 'windmill', 'harbor', 'shrine'];
+    guide = { talk: true, ride: true, map: true };
     showToast('Crossing the Old Stone Bridge toward the Shrine of First Light');
-  } else if (name === 'beacon') {
-    st.x = 3010; st.y = 2380; st.mode = 'boat'; st.time = 0.80; st.coins = 202;
+  } else if (name === 'night' || name === 'beacon') {
+    st.x = 3010; st.y = 2380; st.mode = 'boat'; st.time = 0.0; st.coins = 202;
     st.quest = 4; st.questStage = 'talk'; st.beaconLit = true;
     st.done = ['oil', 'herbs', 'shards', 'beacon'];
     st.discovered = L.LANDMARKS.map(l => l.id);
+    guide = { talk: true, ride: true, map: true };
     showToast('Lantern Point burns bright — the vale is yours to roam');
   }
   cam = { x: st.x, y: st.y };
   if (name === 'town') cam = { x: 760, y: 1470 };
-  if (name === 'beacon') cam = { x: 3060, y: 2190 };
+  if (name === 'night' || name === 'beacon') cam = { x: 3060, y: 2190 };
+  if (name === 'hero') cam = { x: 1650, y: 1450 };
 }
 if (shot) stage(shot);
 
@@ -74,20 +86,23 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-  if (screen === 'title' && (k === 'enter' || k === ' ')) { screen = 'play'; beep(660); return; }
-  if (k === 'm' || k === 'tab') { e.preventDefault(); screen = screen === 'map' ? 'play' : 'map'; beep(520, 0.07); return; }
+  if (screen === 'title' && (k === 'enter' || k === ' ')) { screen = 'play'; beep(660); showToast('Welcome to Emberwick — Mayor Mara waits by the fountain (E to talk)'); return; }
+  if (k === 'm' || k === 'tab') { e.preventDefault(); screen = screen === 'map' ? 'play' : 'map'; guide.map = true; beep(520, 0.07); return; }
   if (k === 'escape') { screen = 'play'; dialogue = null; return; }
   if (screen !== 'play') return;
   if (k === 'e') doInteract();
   if (k === 'f') toggleMount();
   if (k === ' ' || k === 'j') swing();
   if (k === 'n') muted = !muted;
+  if (k === '+' || k === '=') zoom = Math.min(1.35, zoom * 1.15);
+  if (k === '-') zoom = Math.max(0.45, zoom / 1.15);
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.45, Math.min(1.35, zoom * (e.deltaY < 0 ? 1.12 : 0.89))); }, { passive: false });
 canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('pointerdown', e => {
   mouse.down = true;
-  if (screen === 'title') { screen = 'play'; return; }
+  if (screen === 'title') { screen = 'play'; showToast('Welcome to Emberwick — Mayor Mara waits by the fountain (E to talk)'); return; }
   if (screen === 'play') swing();
 });
 window.addEventListener('pointerup', () => { mouse.down = false; });
@@ -108,7 +123,7 @@ function toggleMount() {
     }
     showToast('No shore in reach — sail closer to land.'); return;
   }
-  if (L.dist(st.x, st.y, horse.x, horse.y) < 110) { st.mode = 'horse'; showToast('You mount Bramble. Gallop with WASD!'); beep(440); return; }
+  if (L.dist(st.x, st.y, horse.x, horse.y) < 110) { st.mode = 'horse'; guide.ride = true; showToast('You mount Bramble. Gallop with WASD!'); beep(440); return; }
   if (L.dist(st.x, st.y, boat.x, boat.y) < 130) { st.x = boat.x; st.y = boat.y; st.mode = 'boat'; showToast('You cast off. Sail the river and the lake!'); beep(392); return; }
   showToast('Nothing to mount here — Bramble and the boat wait where you left them.');
 }
@@ -127,7 +142,7 @@ function doInteract() {
   const ev = L.interact(st);
   if (!ev) { showToast('Nothing here. Follow the golden marker — M opens the map.'); return; }
   const q = L.currentQuest(st);
-  if (ev.startsWith('accept:')) { say(L.QUESTS[st.quest].text, L.NPCS.find(n => n.id === L.QUESTS[st.quest].from).name); showToast('New task: ' + L.QUESTS[st.quest].title); beep(784); }
+  if (ev.startsWith('accept:')) { guide.talk = true; say(L.QUESTS[st.quest].text, L.NPCS.find(n => n.id === L.QUESTS[st.quest].from).name); showToast('New task: ' + L.QUESTS[st.quest].title); beep(784); }
   else if (ev.startsWith('gather:')) { showToast('Gathered ' + ev.slice(7) + (st.questStage === 'deliver' ? ' — now deliver it!' : '')); beep(988); sparkle(st.x, st.y - 30, '#b8f2c9'); }
   else if (ev.startsWith('complete:')) {
     const doneQ = L.QUESTS.find(x => x.id === ev.slice(9));
@@ -250,19 +265,22 @@ function drawTitle() {
   }
   text('LANTERN VALE', W / 2, H * 0.30, 76, '#fff3c4', 'center');
   text('An open valley to cross on foot, on horseback, and by boat', W / 2, H * 0.30 + 62, 24, '#ffe9d2', 'center', '400');
-  text('Six districts · one great beacon · a road that remembers you', W / 2, H * 0.30 + 98, 19, '#d9c9f2', 'center', '400');
+  text('Eight districts · one great beacon · a road that remembers you', W / 2, H * 0.30 + 98, 19, '#d9c9f2', 'center', '400');
   rr(W / 2 - 190, H * 0.68, 380, 62, 16); ctx.fillStyle = '#ffb454'; ctx.fill();
   text('▶  Begin the crossing', W / 2, H * 0.68 + 32, 27, '#3a2410', 'center');
-  text('WASD move · SHIFT run · E talk / gather · F mount horse or boat · SPACE swing · M map', W / 2, H * 0.82, 18, '#e8ddff', 'center', '400');
+  text('WASD move · SHIFT run · E talk / gather · F mount · SPACE swing · M map · wheel zoom', W / 2, H * 0.82, 18, '#e8ddff', 'center', '400');
 }
 
 function drawWorld() {
   const ox = W / 2 - cam.x, oy = H / 2 - cam.y;
   const dl = daylight();
+  const vw = W / zoom, vh = H / zoom; // visible world size at this zoom
+  ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H / 2);
   // ground: biome tint tiles
   const tile = 180;
-  for (let gx = Math.floor((cam.x - W / 2) / tile) * tile; gx < cam.x + W / 2 + tile; gx += tile)
-    for (let gy = Math.floor((cam.y - H / 2) / tile) * tile; gy < cam.y + H / 2 + tile; gy += tile) {
+  for (let gx = Math.floor((cam.x - vw / 2) / tile) * tile; gx < cam.x + vw / 2 + tile; gx += tile)
+    for (let gy = Math.floor((cam.y - vh / 2) / tile) * tile; gy < cam.y + vh / 2 + tile; gy += tile) {
       const b = L.biomeAt(gx + tile / 2, gy + tile / 2);
       ctx.fillStyle = { meadow: '#79b657', forest: '#4e8f4a', hills: '#93bd5e', highland: '#8d9a72', shore: '#d9c48a', water: '#3f8fb5' }[b];
       ctx.fillRect(gx + ox - 1, gy + oy - 1, tile + 2, tile + 2);
@@ -278,7 +296,7 @@ function drawWorld() {
   L.CANAL.forEach((p, i) => i ? ctx.lineTo(p[0] + ox, p[1] + oy) : ctx.moveTo(p[0] + ox, p[1] + oy));
   ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 5;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 18; i++) {
     const p = L.RIVER[i % (L.RIVER.length - 1)], q = L.RIVER[i % (L.RIVER.length - 1) + 1];
     const t = ((i * 0.37 + performance.now() / 9000) % 1);
     const x = p[0] + (q[0] - p[0]) * t + ox + Math.sin(i * 7) * 34;
@@ -310,7 +328,7 @@ function drawWorld() {
     ctx.fillRect(b.x + ox - b.w / 2, b.y + oy + b.h / 2 - 8, b.w, 8);
   }
   // flowers, rocks, trees (only on screen)
-  const onScr = (x, y, m = 90) => x + ox > -m && x + ox < W + m && y + oy > -m && y + oy < H + m;
+  const onScr = (x, y, m = 90) => { const mm = m / zoom; return x + ox > W / 2 - vw / 2 - mm && x + ox < W / 2 + vw / 2 + mm && y + oy > H / 2 - vh / 2 - mm && y + oy < H / 2 + vh / 2 + mm; };
   for (const f of L.FLOWERS) if (onScr(f.x, f.y, 20)) {
     ctx.fillStyle = ['#ffd1e8', '#fff3a3', '#ffffff', '#c9b8ff'][Math.floor(f.r * 4)];
     ctx.beginPath(); ctx.arc(f.x + ox, f.y + oy, 3.4, 0, 7); ctx.fill();
@@ -343,18 +361,39 @@ function drawWorld() {
   }
   // particles
   for (const p of particles) { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x + ox, p.y + oy, 4, 0, 7); ctx.fill(); }
-  // day/night wash + lantern glow
+  ctx.restore();
+  // day/night wash + lantern glow (screen space, any zoom)
   if (dl < 0.75) {
     ctx.fillStyle = 'rgba(16,20,54,' + ((0.75 - dl) * 0.62) + ')'; ctx.fillRect(0, 0, W, H);
+    if (dl < 0.35) { // stars
+      for (let i = 0; i < 140; i++) {
+        const sx = (i * 173 + 41) % W, sy = (i * 97 + 23) % Math.floor(H * 0.62);
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.25 + (i % 5) / 7) * (0.35 - dl) / 0.35 + ')';
+        ctx.fillRect(sx, sy, 2.2, 2.2);
+      }
+      // fireflies drifting over the vale
+      for (let i = 0; i < 18; i++) {
+        const fx = (i * 311 + Math.sin(performance.now() / 1600 + i * 2.1) * 40 + W) % W;
+        const fy = H * 0.35 + ((i * 137) % Math.floor(H * 0.55)) + Math.cos(performance.now() / 1300 + i) * 16;
+        const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, 8);
+        fg.addColorStop(0, 'rgba(255,240,170,0.55)'); fg.addColorStop(1, 'rgba(255,240,170,0)');
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fy, 8, 0, 7); ctx.fill();
+      }
+    }
     const glow = ctx.createRadialGradient(W / 2, H / 2, 30, W / 2, H / 2, 340);
     glow.addColorStop(0, 'rgba(255,205,110,0.34)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-    if (st.beaconLit) {
-      const bx = 3220 + ox, by = 2260 + oy - 190;
-      const beam = ctx.createLinearGradient(bx, by, bx - 700, by - 120);
+    if (st.beaconLit) { // rotating beacon beam, world -> screen
+      const bx = W / 2 + (3220 - cam.x) * zoom, by = H / 2 + (2260 - 216 - cam.y) * zoom;
+      const ang = Math.PI + Math.sin(performance.now() / 2600) * 0.55;
+      const ex = bx + Math.cos(ang) * 760, ey = by + Math.sin(ang) * 760;
+      const beam = ctx.createLinearGradient(bx, by, ex, ey);
       beam.addColorStop(0, 'rgba(255,233,163,0.55)'); beam.addColorStop(1, 'rgba(255,233,163,0)');
       ctx.fillStyle = beam; ctx.beginPath();
-      ctx.moveTo(bx, by); ctx.lineTo(bx - 720, by - 190); ctx.lineTo(bx - 720, by + 40); ctx.fill();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(ex - Math.sin(ang) * 95, ey + Math.cos(ang) * 95);
+      ctx.lineTo(ex + Math.sin(ang) * 95, ey - Math.cos(ang) * 95);
+      ctx.fill();
     }
   }
   // vignette
@@ -478,7 +517,7 @@ function house(x, y, w, h, wall, roof) {
   ctx.strokeRect(x - w / 2 + 16, y - 18, 22, 26); ctx.strokeRect(x + w / 2 - 38, y - 18, 22, 26);
 }
 function drawLandmarks(ox, oy, drawables) {
-  const add = (x, y, fn) => { if (x + ox > -420 && x + ox < W + 420 && y + oy > -420 && y + oy < H + 420) drawables.push({ y, fn: () => fn(x + ox, y + oy) }); };
+  const add = (x, y, fn) => { const m = 460 / zoom; if (x + ox > W / 2 - W / zoom / 2 - m && x + ox < W / 2 + W / zoom / 2 + m && y + oy > H / 2 - H / zoom / 2 - m && y + oy < H / 2 + H / zoom / 2 + m) drawables.push({ y, fn: () => fn(x + ox, y + oy) }); };
   // Emberwick Town: plaza houses + lantern posts + market stalls
   const houses = [
     [600, 1300, '#f2ddba', '#b5543c'], [920, 1290, '#e8d3ae', '#8e5aa8'], [560, 1560, '#f6e7c8', '#3f7f8e'],
@@ -644,6 +683,30 @@ function drawHud() {
     }
   }
   drawMinimap();
+  // opening guide checklist (until all three are done)
+  if (!(guide.talk && guide.ride && guide.map)) {
+    const rows = [
+      [guide.talk, 'E — talk to Mayor Mara, take the first task'],
+      [guide.ride, 'F — mount Bramble the horse (she waits by the plaza)'],
+      [guide.map, 'M — open the map, follow the golden route'],
+    ];
+    rr(18, H - 196, 392, 128, 14); ctx.fillStyle = 'rgba(24,28,44,0.82)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,205,80,0.65)'; ctx.lineWidth = 2; rr(18, H - 196, 392, 128, 14); ctx.stroke();
+    text('✦ First steps in the vale', 36, H - 172, 18, '#ffe9a3');
+    rows.forEach(([done, label], i) =>
+      text((done ? '☑ ' : '☐ ') + label, 36, H - 140 + i * 30, 15.5, done ? '#9fe8b0' : '#fff6e0', 'left', '400'));
+  }
+  // persistent mount / dismount hint
+  let mountHint = null;
+  if (st.mode === 'horse') mountHint = '♞ Riding Bramble · WASD gallop · F dismount';
+  else if (st.mode === 'boat') mountHint = '⛵ Sailing · WASD steer · F step ashore near land';
+  else if (L.dist(st.x, st.y, horse.x, horse.y) < 170) mountHint = '♞ Bramble is here — press F to ride';
+  else if (L.dist(st.x, st.y, boat.x, boat.y) < 190) mountHint = '⛵ Finn’s boat — press F to sail';
+  if (mountHint && !dialogue) {
+    rr(W / 2 - 240, H - 104, 480, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
+    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(W / 2 - 240, H - 104, 480, 40, 20); ctx.stroke();
+    text(mountHint, W / 2, H - 83, 18, '#ffe9a3', 'center');
+  }
   // bottom hint bar
   rr(W / 2 - 430, H - 52, 860, 38, 12); ctx.fillStyle = 'rgba(24,28,44,0.72)'; ctx.fill();
   text('WASD move · SHIFT run · E talk / gather / deliver · F ride horse or sail boat · SPACE swing · M map',

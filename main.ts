@@ -35,7 +35,7 @@ const ENTRY = {
   world: '3600x2600 valley, eight districts, river + two bridges + lake',
   crossings: ['walk/run', 'horse Bramble', 'sailboat'],
   questChain: ['lantern oil delivery', 'moonpetal gathering', 'star-shard recovery', 'light the beacon'],
-  expectedShots: ['1-town.jpg', '2-map.jpg', '3-ride.jpg', '4-beacon.jpg'],
+  expectedShots: ['1-hero.jpg', '2-map.jpg', '3-ride.jpg', '4-night.jpg'],
   gameFiles: ['game/index.html', 'game/style.css', 'game/src/logic.js', 'game/src/main.js'],
 };
 

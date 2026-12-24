@@ -1,5 +1,5 @@
 // Lantern Vale — pure world logic (no DOM), shared by the game and selftests.
-// A hand-built open valley: six districts joined by roads, a river crossed
+// A hand-built open valley: eight districts joined by roads, a river crossed
 // by two bridges or a boat, and a quest chain that walks the whole map.
 
 export const WORLD = { w: 3600, h: 2600 };
