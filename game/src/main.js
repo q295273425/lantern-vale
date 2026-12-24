@@ -21,7 +21,7 @@ let dialogue = null, toast = null, toastT = 0, banner = null, bannerT = 0;
 let cam = { x: st.x, y: st.y };
 let keys = {}, mouse = { x: 0, y: 0, down: false };
 let slimes = L.SLIMES.map((s, i) => ({ x: s.x, y: s.y, hp: 3, ph: i * 1.7, vx: 0, vy: 0 }));
-let particles = [], swingT = 0, hurtT = 0, horse = { x: 880, y: 1580 }, boat = { x: 1785, y: 1460 };
+let particles = [], swingT = 0, hurtT = 0, horse = { x: 905, y: 1680 }, boat = { x: 1785, y: 1460 };
 let audio = null, muted = false;
 
 function beep(freq, dur = 0.12, type = 'sine', gain = 0.05) {
@@ -43,27 +43,29 @@ function showBanner(text) { banner = text; bannerT = 3.4; }
 function stage(name) {
   if (name === 'town') {
     st.x = 760; st.y = 1610; st.mode = 'foot'; st.time = 0.36;
-    st.quest = 0; st.questStage = 'deliver'; st.coins = 42;
+    st.quest = 0; st.questStage = 'deliver'; st.coins = 12;
     st.discovered = ['town', 'harbor', 'forest'];
     say('Take this crate of lantern oil to Fisher Finn at Saltwind Harbor. The road south is safe — mostly.', 'Mayor Mara');
   } else if (name === 'map') {
     st.x = 1760; st.y = 1360; st.mode = 'horse'; st.time = 0.42; st.coins = 86;
-    st.quest = 2; st.questStage = 'gather'; st.gathered = 2;
+    st.quest = 2; st.questStage = 'gather'; st.gathered = 2; st.done = ['oil', 'herbs'];
     st.discovered = L.LANDMARKS.map(l => l.id);
     screen = 'map';
   } else if (name === 'ride') {
-    st.x = 1620; st.y = 1305; st.mode = 'horse'; st.face = 1; st.time = 0.55; st.coins = 64;
+    st.x = 1752; st.y = 1300; st.mode = 'horse'; st.face = 1; st.time = 0.55; st.coins = 88;
     st.quest = 2; st.questStage = 'gather'; st.gathered = 2; st.done = ['oil', 'herbs'];
     st.discovered = ['town', 'forest', 'windmill', 'harbor', 'shrine'];
     showToast('Crossing the Old Stone Bridge toward the Shrine of First Light');
   } else if (name === 'beacon') {
-    st.x = 2940; st.y = 2360; st.mode = 'boat'; st.time = 0.80; st.coins = 148;
-    st.quest = 3; st.questStage = 'deliver'; st.beaconLit = true;
-    st.done = ['oil', 'herbs', 'shards'];
+    st.x = 3010; st.y = 2380; st.mode = 'boat'; st.time = 0.80; st.coins = 202;
+    st.quest = 4; st.questStage = 'talk'; st.beaconLit = true;
+    st.done = ['oil', 'herbs', 'shards', 'beacon'];
     st.discovered = L.LANDMARKS.map(l => l.id);
-    showToast('The First Flame reaches Lantern Point — press E to light the beacon');
+    showToast('Lantern Point burns bright — the vale is yours to roam');
   }
   cam = { x: st.x, y: st.y };
+  if (name === 'town') cam = { x: 760, y: 1470 };
+  if (name === 'beacon') cam = { x: 3060, y: 2190 };
 }
 if (shot) stage(shot);
 
@@ -91,7 +93,13 @@ canvas.addEventListener('pointerdown', e => {
 window.addEventListener('pointerup', () => { mouse.down = false; });
 
 function toggleMount() {
-  if (st.mode === 'horse') { st.mode = 'foot'; horse = { x: st.x + 40, y: st.y + 20 }; showToast('You dismount. Bramble waits here.'); return; }
+  if (st.mode === 'horse') {
+    st.mode = 'foot';
+    for (const [dx, dy] of [[44, 24], [-44, 24], [44, -24], [-44, -24], [0, 56]]) {
+      if (!L.isWater(st.x + dx, st.y + dy)) { horse = { x: st.x + dx, y: st.y + dy }; break; }
+    }
+    showToast('You dismount. Bramble waits here.'); return;
+  }
   if (st.mode === 'boat') {
     // step ashore: probe a ring for dry land
     for (let a = 0; a < 16; a++) {
@@ -107,7 +115,7 @@ function toggleMount() {
 
 const CHAT = {
   mara: 'Emberwick glows because everyone carries one lantern for someone else. That is the whole secret.',
-  finn: 'River runs north to the ford, south past my dock to the lake. Boat is yours whenever, friend.',
+  finn: 'Canal runs east from my dock to the river, then south to the lake and Lantern Point. Boat is yours whenever, friend.',
   wren: 'Moonpetals only open where the pines hum. Follow the sparkle, mind the slimes.',
   odo: 'Windmill turns, valley eats. Star shards fell on the Keep years ago — still warm, they say.',
   sable: 'I have kept this light unlit for forty years, waiting for a flame worth carrying. Perhaps today.',
@@ -115,6 +123,7 @@ const CHAT = {
   una: 'Ride Bramble if your feet tire — she is faster than the wind off Windmill Hills. F to mount.',
 };
 function doInteract() {
+  if (dialogue) { dialogue = null; return; }
   const ev = L.interact(st);
   if (!ev) { showToast('Nothing here. Follow the golden marker — M opens the map.'); return; }
   const q = L.currentQuest(st);
@@ -211,7 +220,7 @@ function daylight() { // 0 night .. 1 noon
 function draw() {
   if (screen === 'title') return drawTitle();
   drawWorld();
-  drawHud();
+  if (screen !== 'map') drawHud();
   if (screen === 'map') drawMap();
   if (screen === 'win') drawWin();
 }
@@ -264,6 +273,9 @@ function drawWorld() {
   ctx.strokeStyle = '#3f8fb5'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.lineWidth = 156; ctx.beginPath();
   L.RIVER.forEach((p, i) => i ? ctx.lineTo(p[0] + ox, p[1] + oy) : ctx.moveTo(p[0] + ox, p[1] + oy));
+  ctx.stroke();
+  ctx.strokeStyle = '#3f8fb5'; ctx.lineWidth = 116; ctx.beginPath();
+  L.CANAL.forEach((p, i) => i ? ctx.lineTo(p[0] + ox, p[1] + oy) : ctx.moveTo(p[0] + ox, p[1] + oy));
   ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 5;
   for (let i = 0; i < 26; i++) {
@@ -681,6 +693,8 @@ function paintMap(mx, my, mw, mh, mini) {
   ctx.beginPath(); ctx.ellipse(sx(L.LAKE.x), sy(L.LAKE.y), L.LAKE.rx / L.WORLD.w * mw, L.LAKE.ry / L.WORLD.h * mh, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = '#4a9ec4'; ctx.lineWidth = Math.max(4, mw * 0.035); ctx.lineCap = 'round';
   ctx.beginPath(); L.RIVER.forEach((p, i) => i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))); ctx.stroke();
+  ctx.strokeStyle = '#4a9ec4'; ctx.lineWidth = Math.max(3, mw * 0.026);
+  ctx.beginPath(); L.CANAL.forEach((p, i) => i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))); ctx.stroke();
   ctx.strokeStyle = '#e3c98f'; ctx.lineWidth = Math.max(2.4, mw * 0.016);
   for (const road of L.ROADS) {
     ctx.beginPath(); road.forEach((p, i) => i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))); ctx.stroke();
@@ -702,8 +716,8 @@ function paintMap(mx, my, mw, mh, mini) {
     if (!mini && found) text(l.name, sx(l.x), sy(l.y) + 30, 17, '#2c2414', 'center');
   }
   // horse + boat + player
-  text('♞', sx(horse.x), sy(horse.y), mini ? 15 : 24, '#6b4a2f', 'center');
-  text('⛵', sx(boat.x), sy(boat.y), mini ? 13 : 22, '#2e6f8e', 'center');
+  if (st.mode !== 'horse') text('♞', sx(horse.x), sy(horse.y), mini ? 15 : 24, '#6b4a2f', 'center');
+  if (st.mode !== 'boat') text('⛵', sx(boat.x), sy(boat.y), mini ? 13 : 22, '#2e6f8e', 'center');
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(sx(st.x), sy(st.y), mini ? 7 : 11, 0, 7); ctx.fill();
   ctx.fillStyle = '#c94f4f'; ctx.beginPath(); ctx.arc(sx(st.x), sy(st.y), mini ? 4.6 : 7, 0, 7); ctx.fill();
   if (!mini) text('YOU', sx(st.x), sy(st.y) - 24, 16, '#c94f4f', 'center');
@@ -721,7 +735,7 @@ function drawMap() {
   text(q ? 'Golden route → ' + L.questTarget(st).label : 'The beacon is lit — roam free',
     W / 2, my - 20, 19, '#8e5a1e', 'center', '400');
   paintMap(mx, my, mw, mh, false);
-  text('⌂ town   ⚓ harbor   ♣ forest   ✿ windmill   ♜ keep   ◆ crystals   ☀ shrine   ✦ lighthouse      ♞ Bramble   ⛵ boat   ● you',
+  text('♞ Bramble   ⛵ boat   ● you   ✦ task',
     W / 2, my + mh + 24, 16.5, '#5a3a16', 'center', '400');
 }
 

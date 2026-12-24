@@ -42,7 +42,7 @@ click swing the lantern staff, M map, N mute.
 Play locally: `node serve.ts` then open http://localhost:8080
 (or just open `game/index.html`).
 Hand in: `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
-Self-test: `node tools/selftest.mjs` (31 checks: world shape, river /
+Self-test: `node tools/selftest.mjs` (35 checks: world shape, river /
 bridge / boat / horse movement rules, the full four-task chain played
 end to end, discovery and grading — all headless against the real
 logic).

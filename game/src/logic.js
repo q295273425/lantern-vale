@@ -7,7 +7,12 @@ export const WORLD = { w: 3600, h: 2600 };
 // Terrain bands by x/y. Water is the river + lake; roads are polylines.
 export const RIVER = [
   [1780, -60], [1720, 420], [1860, 860], [1760, 1300],
-  [1900, 1740], [1820, 2160], [1960, 2680],
+  [1900, 1740], [1840, 2050], [2060, 2230], [2380, 2140],
+];
+// A canal branches west from the river to Saltwind Harbor, so the boat
+// can sail harbor -> river -> lake -> Lantern Point in one crossing.
+export const CANAL = [
+  [1840, 2050], [1420, 2240], [980, 2340], [640, 2380],
 ];
 export const LAKE = { x: 2820, y: 2050, rx: 560, ry: 380 };
 
@@ -30,11 +35,10 @@ export const ROADS = [
   [[1050, 1330], [1280, 950], [1500, 620], [2050, 560], [2620, 560]],
   [[2480, 1400], [2620, 560]],
   [[2900, 1300], [3050, 1750], [3220, 2260]],
-  [[2050, 1500], [2300, 1950], [2820, 2050]],
 ];
 export const BRIDGES = [
   { x: 1760, y: 1300, w: 300, h: 74, name: 'Old Stone Bridge' },
-  { x: 1860, y: 860, w: 300, h: 74, name: 'North Ford Bridge' },
+  { x: 1790, y: 605, w: 320, h: 74, name: 'North Ford Bridge' },
 ];
 
 export const NPCS = [
@@ -70,12 +74,14 @@ function segDist(px, py, ax, ay, bx, by) {
   return dist(px, py, ax + t * dx, ay + t * dy);
 }
 
-export function riverDist(x, y) {
+function lineDist(line, x, y) {
   let best = 1e9;
-  for (let i = 0; i + 1 < RIVER.length; i++)
-    best = Math.min(best, segDist(x, y, RIVER[i][0], RIVER[i][1], RIVER[i + 1][0], RIVER[i + 1][1]));
+  for (let i = 0; i + 1 < line.length; i++)
+    best = Math.min(best, segDist(x, y, line[i][0], line[i][1], line[i + 1][0], line[i + 1][1]));
   return best;
 }
+export function riverDist(x, y) { return lineDist(RIVER, x, y); }
+export function canalDist(x, y) { return lineDist(CANAL, x, y); }
 export function inLake(x, y) {
   const dx = (x - LAKE.x) / LAKE.rx, dy = (y - LAKE.y) / LAKE.ry;
   return dx * dx + dy * dy < 1;
@@ -85,7 +91,7 @@ export function onBridge(x, y) {
 }
 export function isWater(x, y) {
   if (onBridge(x, y)) return false;
-  return riverDist(x, y) < 78 || inLake(x, y);
+  return riverDist(x, y) < 78 || canalDist(x, y) < 58 || inLake(x, y);
 }
 export function onRoad(x, y) {
   for (const road of ROADS)
@@ -134,7 +140,7 @@ export const SHARDS = [
 ];
 export const SLIMES = scatter(31337, 16, t =>
   !isWater(t.x, t.y) && !onRoad(t.x, t.y) &&
-  LANDMARKS.every(l => dist(t.x, t.y, l.x, l.y) > 320));
+  LANDMARKS.every(l => dist(t.x, t.y, l.x, l.y) > 440));
 
 export function createState() {
   return {
@@ -147,6 +153,12 @@ export function createState() {
   };
 }
 
+export const BUILDINGS = [
+  { x: 600, y: 1300, r: 72 }, { x: 920, y: 1290, r: 72 }, { x: 560, y: 1560, r: 72 },
+  { x: 960, y: 1560, r: 72 }, { x: 760, y: 1210, r: 72 }, { x: 410, y: 2180, r: 66 },
+  { x: 890, y: 610, r: 60 }, { x: 1500, y: 620, r: 58 }, { x: 2620, y: 560, r: 150 },
+  { x: 3220, y: 2260, r: 52 },
+];
 export const SPEEDS = { foot: 235, run: 360, horse: 520, boat: 430 };
 
 export function tryMove(st, dx, dy, dt, running) {
@@ -163,7 +175,8 @@ export function tryMove(st, dx, dy, dt, running) {
   // Trees and rocks block (small radius, slide-friendly: axis fallback).
   const blocked = (x, y) =>
     TREES.some(t => dist(x, y, t.x, t.y) < 14) ||
-    ROCKS.some(t => dist(x, y, t.x, t.y) < 24);
+    ROCKS.some(t => dist(x, y, t.x, t.y) < 24) ||
+    BUILDINGS.some(b => dist(x, y, b.x, b.y) < b.r);
   if (st.mode !== 'boat' && blocked(nx, ny)) {
     if (!blocked(nx, st.y) && !isWater(nx, st.y)) { st.x = nx; return true; }
     if (!blocked(st.x, ny) && !isWater(st.x, ny)) { st.y = ny; return true; }
@@ -191,6 +204,17 @@ export function questTarget(st) {
   if (st.questStage === 'talk') {
     const npc = NPCS.find(n => n.id === q.from);
     return { x: npc.x, y: npc.y, label: 'Talk to ' + npc.name };
+  }
+  if (st.questStage === 'gather' && q.gather) {
+    const pool = q.gather.kind === 'moonpetal' ? st.petals : st.shards;
+    let best = null, bd = 1e9;
+    for (const item of pool) {
+      if (item.taken) continue;
+      const d = dist(st.x, st.y, item.x, item.y);
+      if (d < bd) { bd = d; best = item; }
+    }
+    if (best) return { x: best.x, y: best.y,
+      label: 'Nearest ' + q.gather.kind + ' · ' + st.gathered + ' / ' + q.gather.need };
   }
   return q.target;
 }
@@ -246,7 +270,7 @@ export function discover(st) {
 }
 
 export function grade(st) {
-  const score = st.done.length * 25 + st.discovered.length * 4 +
-    (st.beaconLit ? 20 : 0) + Math.min(10, st.coins / 20);
-  return score >= 120 ? 'S' : score >= 95 ? 'A' : score >= 70 ? 'B' : score >= 45 ? 'C' : 'D';
+  const score = st.done.length * 18 + st.discovered.length * 5 +
+    (st.beaconLit ? 15 : 0) + Math.min(5, st.coins / 40);
+  return score >= 115 ? 'S' : score >= 92 ? 'A' : score >= 66 ? 'B' : score >= 40 ? 'C' : 'D';
 }

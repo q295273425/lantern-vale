@@ -23,7 +23,7 @@ const st = L.createState();
 ok(st.mode === 'foot' && st.quest === 0, 'starts on foot in Emberwick');
 const x0 = st.x;
 for (let i = 0; i < 60; i++) L.tryMove(st, 1, 0, 1 / 60, false);
-ok(st.x > x0 + 150, 'walking east moves the character');
+ok(st.x > x0 + 120, 'walking east moves the character');
 st.x = 1600; st.y = 1300;
 for (let i = 0; i < 240; i++) L.tryMove(st, 1, 0, 1 / 60, true);
 ok(st.x > 1900, 'running crosses the bridge to the east bank');
@@ -32,7 +32,7 @@ for (let i = 0; i < 240; i++) L.tryMove(st, 1, 0, 1 / 60, false);
 ok(!L.isWater(st.x, st.y), 'feet cannot walk into the river');
 st.mode = 'boat'; st.x = 1780; st.y = 1100;
 for (let i = 0; i < 120; i++) L.tryMove(st, 0, 1, 1 / 60, false);
-ok(st.y > 1500 && L.isWater(st.x, st.y) || st.y > 1400, 'boat sails down the river');
+ok(st.y > 1500 && (L.isWater(st.x, st.y) || L.onBridge(st.x, st.y)), 'boat sails down the river');
 const boatY = st.y;
 for (let i = 0; i < 240; i++) L.tryMove(st, -1, 0, 1 / 60, false);
 ok(L.isWater(st.x, st.y) || L.onBridge(st.x, st.y), 'boat cannot sail onto dry land');
@@ -66,6 +66,15 @@ ok(d.discovered.length === 8, 'visiting every district discovers all eight');
 d.done = ['oil', 'herbs', 'shards', 'beacon']; d.beaconLit = true; d.coins = 200;
 ok(L.grade(d) === 'S', 'full completion earns grade S');
 ok(L.grade(L.createState()) === 'D', 'a fresh start grades D');
+
+// Water route: harbor canal -> river -> lake is one connected crossing
+ok(L.isWater(880, 2380), 'canal reaches Saltwind Harbor dock');
+ok(L.isWater(2060, 2230) && L.isWater(2380, 2140), 'river flows into the lake');
+ok(L.onBridge(1790, 605) && !L.isWater(1790, 605), 'North Ford Bridge carries the windmill-keep road');
+const gt = L.createState();
+gt.quest = 2; gt.questStage = 'gather'; gt.x = 2620; gt.y = 560;
+ok(L.dist(gt.x, gt.y, L.questTarget(gt).x, L.questTarget(gt).y) < 700,
+  'gather marker points at a shard, not the shrine');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
