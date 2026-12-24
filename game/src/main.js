@@ -124,7 +124,7 @@ function toggleMount() {
     showToast('No shore in reach — sail closer to land.'); return;
   }
   if (L.dist(st.x, st.y, horse.x, horse.y) < 110) { st.mode = 'horse'; guide.ride = true; showToast('You mount Bramble. Gallop with WASD!'); beep(440); return; }
-  if (L.dist(st.x, st.y, boat.x, boat.y) < 130) { st.x = boat.x; st.y = boat.y; st.mode = 'boat'; showToast('You cast off. Sail the river and the lake!'); beep(392); return; }
+  if (L.dist(st.x, st.y, boat.x, boat.y) < 130) { st.x = boat.x; st.y = boat.y; st.mode = 'boat'; guide.ride = true; showToast('You cast off. Sail the river and the lake!'); beep(392); return; }
   showToast('Nothing to mount here — Bramble and the boat wait where you left them.');
 }
 
@@ -151,7 +151,7 @@ function doInteract() {
     if (q) showToast('Next: talk to ' + L.NPCS.find(n => n.id === q.from).name);
   }
   else if (ev === 'beacon') { screen = 'win'; beep(1318, 0.5); }
-  else if (ev.startsWith('chat:')) { const id = ev.slice(5); say(CHAT[id], L.NPCS.find(n => n.id === id).name); beep(587, 0.08); }
+  else if (ev.startsWith('chat:')) { const id = ev.slice(5); guide.talk = true; say(CHAT[id], L.NPCS.find(n => n.id === id).name); beep(587, 0.08); }
 }
 function swing() {
   if (swingT > 0) return;
@@ -350,18 +350,18 @@ function drawWorld() {
   }
   drawables.push({ y: st.y, fn: () => drawPlayer(st.x + ox, st.y + oy) });
   drawables.sort((a, b) => a.y - b.y).forEach(d => d.fn());
-  // target marker
+  // particles
+  for (const p of particles) { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x + ox, p.y + oy, 4, 0, 7); ctx.fill(); }
+  ctx.restore();
+  // target marker (screen space: clamp margins hold at any zoom)
   if (target && screen !== 'map') {
-    const tx = Math.max(50, Math.min(W - 50, target.x + ox));
-    const ty = Math.max(90, Math.min(H - 90, target.y + oy));
+    const tx = Math.max(50, Math.min(W - 50, W / 2 + (target.x - cam.x) * zoom));
+    const ty = Math.max(90, Math.min(H - 90, H / 2 + (target.y - cam.y) * zoom));
     const bob = Math.sin(performance.now() / 300) * 6;
     ctx.fillStyle = '#ffcd50';
     ctx.beginPath(); ctx.moveTo(tx, ty - 34 + bob); ctx.lineTo(tx - 15, ty - 62 + bob); ctx.lineTo(tx + 15, ty - 62 + bob); ctx.fill();
     text('✦', tx, ty - 78 + bob, 30, '#ffcd50', 'center');
   }
-  // particles
-  for (const p of particles) { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x + ox, p.y + oy, 4, 0, 7); ctx.fill(); }
-  ctx.restore();
   // day/night wash + lantern glow (screen space, any zoom)
   if (dl < 0.75) {
     ctx.fillStyle = 'rgba(16,20,54,' + ((0.75 - dl) * 0.62) + ')'; ctx.fillRect(0, 0, W, H);
@@ -385,7 +385,7 @@ function drawWorld() {
     ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
     if (st.beaconLit) { // rotating beacon beam, world -> screen
       const bx = W / 2 + (3220 - cam.x) * zoom, by = H / 2 + (2260 - 216 - cam.y) * zoom;
-      const ang = Math.PI + Math.sin(performance.now() / 2600) * 0.55;
+      const ang = (performance.now() / 2600) % (Math.PI * 2); // full rotation
       const ex = bx + Math.cos(ang) * 760, ey = by + Math.sin(ang) * 760;
       const beam = ctx.createLinearGradient(bx, by, ex, ey);
       beam.addColorStop(0, 'rgba(255,233,163,0.55)'); beam.addColorStop(1, 'rgba(255,233,163,0)');
@@ -703,9 +703,11 @@ function drawHud() {
   else if (L.dist(st.x, st.y, horse.x, horse.y) < 170) mountHint = '♞ Bramble is here — press F to ride';
   else if (L.dist(st.x, st.y, boat.x, boat.y) < 190) mountHint = '⛵ Finn’s boat — press F to sail';
   if (mountHint && !dialogue) {
-    rr(W / 2 - 240, H - 104, 480, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
-    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(W / 2 - 240, H - 104, 480, 40, 20); ctx.stroke();
-    text(mountHint, W / 2, H - 83, 18, '#ffe9a3', 'center');
+    // keep clear of the opening checklist (ends x=410) at 1280 wide
+    const pillX = (guide.talk && guide.ride && guide.map) ? W / 2 - 240 : Math.max(W / 2 - 240, 420);
+    rr(pillX, H - 104, 480, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
+    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(pillX, H - 104, 480, 40, 20); ctx.stroke();
+    text(mountHint, pillX + 240, H - 83, 18, '#ffe9a3', 'center');
   }
   // bottom hint bar
   rr(W / 2 - 430, H - 52, 860, 38, 12); ctx.fillStyle = 'rgba(24,28,44,0.72)'; ctx.fill();

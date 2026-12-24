@@ -37,7 +37,8 @@ by boat. You are the lantern-bearer, and the whole map is the quest.
 
 Controls: WASD / arrows move, SHIFT run, E talk / gather / deliver,
 F mount horse or sail boat (and dismount / step ashore), SPACE or
-click swing the lantern staff, M map, N mute.
+click swing the lantern staff, M map, N mute, mouse wheel or + / -
+zoom (0.45 panorama to 1.35 close-up).
 
 Play locally: `node serve.ts` then open http://localhost:8080
 (or just open `game/index.html`).
