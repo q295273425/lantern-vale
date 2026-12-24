@@ -20,3 +20,10 @@ horse), 2-map (full parchment map: districts, roads, river, lake,
 golden route, you/horse/boat), 3-ride (horseback on the Old Stone
 Bridge toward the Shrine, boat below), 4-beacon (sailing to the lit
 Lantern Point lighthouse at dusk).
+
+Controls: WASD move, Shift run/gallop, E talk/gather/deliver,
+F mount Bramble or board the sailboat, Space staff swing,
+M parchment map. The golden route always points at
+the current task, so a first-time player can finish the chain without
+a walkthrough; after the beacon is lit the vale stays open for
+free-roam, with the S–D grade shown on the ending card.

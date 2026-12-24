@@ -1,18 +1,20 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Lantern Vale — entrypoint for the make.fun open-world bounty
+// (best-open-world-game-20261224-0000). The game itself is the static
+// game/ folder beside this file: a hand-built 3600x2600 valley with
+// eight districts, a river crossed by two bridges or Finn's sailboat,
+// Bramble the horse, and a four-task chain that ends with lighting the
+// Lantern Point beacon. No library, no network request; a desktop
+// browser loads game/index.html and its ES modules offline.
+//
+// This program hands the entry in: it validates the screenshot manifest
+// against the staged shots, copies game/ and screenshots/ to /output,
+// and writes /output/dossier.json with the vendored make.fun library.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +23,54 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Lantern Vale entry metadata + pre-flight checks. The four staged shots
+// are the dossier cover story in order: town task, parchment map, horseback
+// bridge crossing, sailing to the lit beacon. shots.json is the manifest
+// the screenshot harness used; every entry must exist on disk, in order,
+// and the game's three source files must be present before we copy.
+const ENTRY = {
+  title: 'Lantern Vale — cross the valley, light the beacon',
+  competition: 'best-open-world-game-20261224-0000',
+  world: '3600x2600 valley, eight districts, river + two bridges + lake',
+  crossings: ['walk/run', 'horse Bramble', 'sailboat'],
+  questChain: ['lantern oil delivery', 'moonpetal gathering', 'star-shard recovery', 'light the beacon'],
+  expectedShots: ['1-town.jpg', '2-map.jpg', '3-ride.jpg', '4-beacon.jpg'],
+  gameFiles: ['game/index.html', 'game/style.css', 'game/src/logic.js', 'game/src/main.js'],
+};
+
+function preflight(): string[] {
+  const problems: string[] = [];
+  for (const rel of ENTRY.gameFiles) {
+    if (!existsSync(join(here, rel))) problems.push(`missing game file: ${rel}`);
+  }
+  let manifest: { name: string; query: string }[] = [];
+  try {
+    manifest = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8'));
+  } catch {
+    problems.push('shots.json is missing or not valid JSON');
+  }
+  const manifestNames = manifest.map((s) => s.name);
+  if (JSON.stringify(manifestNames) !== JSON.stringify(ENTRY.expectedShots)) {
+    problems.push(`shots.json order ${manifestNames.join(', ')} != expected ${ENTRY.expectedShots.join(', ')}`);
+  }
+  for (const shot of manifest) {
+    if (!shot.query.startsWith('?shot=')) problems.push(`shots.json ${shot.name}: query must be a ?shot= stage`);
+    if (!existsSync(join(here, 'screenshots', shot.name))) problems.push(`missing screenshot: screenshots/${shot.name}`);
+  }
+  return problems;
+}
+
+const problems = preflight();
+if (problems.length > 0) {
+  console.error(`${ENTRY.title}: pre-flight failed:`);
+  for (const p of problems) console.error(`  ${p}`);
+  process.exit(1);
+}
+console.log(`${ENTRY.title} (${ENTRY.competition})`);
+console.log(`  world: ${ENTRY.world}; crossings: ${ENTRY.crossings.join(' / ')}`);
+console.log(`  quest: ${ENTRY.questChain.join(' -> ')}`);
+console.log(`  shots: ${ENTRY.expectedShots.join(', ')} (manifest verified)`);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
