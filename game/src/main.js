@@ -44,11 +44,11 @@ function showBanner(text) { banner = text; bannerT = 3.4; }
 // ---- staged screenshot scenes (real renders of the same world) ----
 function stage(name) {
   if (name === 'hero') {
-    st.x = 1760; st.y = 1300; st.mode = 'horse'; st.face = 1; st.time = 0.42; st.coins = 86;
-    st.quest = 2; st.questStage = 'gather'; st.gathered = 2; st.done = ['oil', 'herbs'];
+    st.x = 1760; st.y = 1300; st.mode = 'horse'; st.face = 1; st.time = 0.60; st.coins = 86;
+    st.quest = 2; st.questStage = 'deliver'; st.gathered = 4; st.done = ['oil', 'herbs'];
     st.discovered = L.LANDMARKS.map(l => l.id);
-    guide = { talk: true, ride: true, map: true }; zoom = 0.48;
-    showToast('Eight districts, one river, one beacon — the whole vale at a glance');
+    guide = { talk: true, ride: true, map: true }; zoom = 0.62;
+    showToast('Eight districts, one river, one beacon — cross it all');
   } else if (name === 'town') {
     st.x = 760; st.y = 1610; st.mode = 'foot'; st.time = 0.36;
     st.quest = 0; st.questStage = 'deliver'; st.coins = 12;
@@ -77,7 +77,7 @@ function stage(name) {
   cam = { x: st.x, y: st.y };
   if (name === 'town') cam = { x: 760, y: 1470 };
   if (name === 'night' || name === 'beacon') cam = { x: 3060, y: 2190 };
-  if (name === 'hero') cam = { x: 1650, y: 1450 };
+  if (name === 'hero') cam = { x: 1680, y: 1370 };
 }
 if (shot) stage(shot);
 
@@ -86,7 +86,7 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-  if (screen === 'title' && (k === 'enter' || k === ' ')) { screen = 'play'; beep(660); showToast('Welcome to Emberwick — Mayor Mara waits by the fountain (E to talk)'); return; }
+  if (screen === 'title' && (k === 'enter' || k === ' ')) { screen = 'play'; beep(660); showToast('Welcome to Emberwick — walk to Mayor Mara by the fountain, press E'); return; }
   if (k === 'm' || k === 'tab') { e.preventDefault(); screen = screen === 'map' ? 'play' : 'map'; guide.map = true; beep(520, 0.07); return; }
   if (k === 'escape') { screen = 'play'; dialogue = null; return; }
   if (screen !== 'play') return;
@@ -102,7 +102,7 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.45
 canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('pointerdown', e => {
   mouse.down = true;
-  if (screen === 'title') { screen = 'play'; showToast('Welcome to Emberwick — Mayor Mara waits by the fountain (E to talk)'); return; }
+  if (screen === 'title') { screen = 'play'; showToast('Welcome to Emberwick — walk to Mayor Mara by the fountain, press E'); return; }
   if (screen === 'play') swing();
 });
 window.addEventListener('pointerup', () => { mouse.down = false; });
@@ -355,12 +355,22 @@ function drawWorld() {
   ctx.restore();
   // target marker (screen space: clamp margins hold at any zoom)
   if (target && screen !== 'map') {
-    const tx = Math.max(50, Math.min(W - 50, W / 2 + (target.x - cam.x) * zoom));
-    const ty = Math.max(90, Math.min(H - 90, H / 2 + (target.y - cam.y) * zoom));
+    const rawX = W / 2 + (target.x - cam.x) * zoom, rawY = H / 2 + (target.y - cam.y) * zoom;
+    const tx = Math.max(50, Math.min(W - 50, rawX));
+    const ty = Math.max(90, Math.min(H - 90, rawY));
     const bob = Math.sin(performance.now() / 300) * 6;
     ctx.fillStyle = '#ffcd50';
     ctx.beginPath(); ctx.moveTo(tx, ty - 34 + bob); ctx.lineTo(tx - 15, ty - 62 + bob); ctx.lineTo(tx + 15, ty - 62 + bob); ctx.fill();
     text('✦', tx, ty - 78 + bob, 30, '#ffcd50', 'center');
+    if (tx !== rawX || ty !== rawY) { // off-screen: arrow points the true way, with distance
+      const ang = Math.atan2(rawY - H / 2, rawX - W / 2);
+      ctx.save(); ctx.translate(tx, ty - 8 + bob); ctx.rotate(ang);
+      ctx.fillStyle = '#ff9d2e';
+      ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(6, -11); ctx.lineTo(6, 11); ctx.fill();
+      ctx.restore();
+      const paces = Math.round(L.dist(st.x, st.y, target.x, target.y) / 10);
+      text(paces + ' paces', tx, ty + 16 + bob, 15, '#ffe9a3', 'center');
+    }
   }
   // day/night wash + lantern glow (screen space, any zoom)
   if (dl < 0.75) {
@@ -686,13 +696,14 @@ function drawHud() {
   // opening guide checklist (until all three are done)
   if (!(guide.talk && guide.ride && guide.map)) {
     const rows = [
-      [guide.talk, 'E — talk to Mayor Mara, take the first task'],
-      [guide.ride, 'F — mount Bramble the horse (she waits by the plaza)'],
-      [guide.map, 'M — open the map, follow the golden route'],
+      [guide.talk, 'WASD walk · E talk to Mayor Mara, take task 1'],
+      [guide.ride, 'F mount Bramble by the plaza — ride, don’t walk'],
+      [guide.map, 'M map · follow the ✦ marker and golden route'],
     ];
-    rr(18, H - 196, 392, 128, 14); ctx.fillStyle = 'rgba(24,28,44,0.82)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,205,80,0.65)'; ctx.lineWidth = 2; rr(18, H - 196, 392, 128, 14); ctx.stroke();
-    text('✦ First steps in the vale', 36, H - 172, 18, '#ffe9a3');
+    const gw = Math.min(392, W - 36);
+    rr(18, H - 196, gw, 128, 14); ctx.fillStyle = 'rgba(24,28,44,0.82)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,205,80,0.65)'; ctx.lineWidth = 2; rr(18, H - 196, gw, 128, 14); ctx.stroke();
+    text('✦ First steps — three keys and you’re off', 36, H - 172, 18, '#ffe9a3');
     rows.forEach(([done, label], i) =>
       text((done ? '☑ ' : '☐ ') + label, 36, H - 140 + i * 30, 15.5, done ? '#9fe8b0' : '#fff6e0', 'left', '400'));
   }
@@ -703,25 +714,32 @@ function drawHud() {
   else if (L.dist(st.x, st.y, horse.x, horse.y) < 170) mountHint = '♞ Bramble is here — press F to ride';
   else if (L.dist(st.x, st.y, boat.x, boat.y) < 190) mountHint = '⛵ Finn’s boat — press F to sail';
   if (mountHint && !dialogue) {
-    // keep clear of the opening checklist (ends x=410) at 1280 wide
-    const pillX = (guide.talk && guide.ride && guide.map) ? W / 2 - 240 : Math.max(W / 2 - 240, 420);
-    rr(pillX, H - 104, 480, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
-    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(pillX, H - 104, 480, 40, 20); ctx.stroke();
-    text(mountHint, pillX + 240, H - 83, 18, '#ffe9a3', 'center');
+    // clamp inside the window at any width; keep clear of the checklist when it fits
+    const pillW = Math.min(480, W - 36);
+    let pillX = W / 2 - pillW / 2;
+    if (!(guide.talk && guide.ride && guide.map) && W >= 920) pillX = Math.max(pillX, 420);
+    pillX = Math.max(18, Math.min(W - pillW - 18, pillX));
+    rr(pillX, H - 104, pillW, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
+    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(pillX, H - 104, pillW, 40, 20); ctx.stroke();
+    text(mountHint, pillX + pillW / 2, H - 83, pillW < 440 ? 15 : 18, '#ffe9a3', 'center');
   }
   // bottom hint bar
-  rr(W / 2 - 430, H - 52, 860, 38, 12); ctx.fillStyle = 'rgba(24,28,44,0.72)'; ctx.fill();
-  text('WASD move · SHIFT run · E talk / gather / deliver · F ride horse or sail boat · SPACE swing · M map',
+  const hintW = Math.min(860, W - 36);
+  rr(W / 2 - hintW / 2, H - 52, hintW, 38, 12); ctx.fillStyle = 'rgba(24,28,44,0.72)'; ctx.fill();
+  text(W < 920 ? 'WASD move · E talk · F mount · SPACE swing · M map'
+    : 'WASD move · SHIFT run · E talk / gather / deliver · F ride horse or sail boat · SPACE swing · M map',
     W / 2, H - 32, 16.5, '#e8ddff', 'center', '400');
   if (dialogue) {
-    rr(W / 2 - 430, H - 196, 860, 118, 16); ctx.fillStyle = 'rgba(255,248,232,0.96)'; ctx.fill();
-    ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 3; rr(W / 2 - 430, H - 196, 860, 118, 16); ctx.stroke();
-    text(dialogue.who, W / 2 - 398, H - 168, 21, '#8e5a1e');
-    wrapText(dialogue.text, W / 2 - 398, H - 136, 796, 21, '#3a2c18');
-    text('E to continue', W / 2 + 398, H - 96, 14, '#9a7b55', 'right', '400');
+    const dlgW = Math.min(860, W - 36), dlgX = W / 2 - dlgW / 2;
+    rr(dlgX, H - 196, dlgW, 118, 16); ctx.fillStyle = 'rgba(255,248,232,0.96)'; ctx.fill();
+    ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 3; rr(dlgX, H - 196, dlgW, 118, 16); ctx.stroke();
+    text(dialogue.who, dlgX + 32, H - 168, 21, '#8e5a1e');
+    wrapText(dialogue.text, dlgX + 32, H - 136, dlgW - 64, 21, '#3a2c18');
+    text('E to continue', dlgX + dlgW - 32, H - 96, 14, '#9a7b55', 'right', '400');
   }
   if (toast && toastT > 0) {
-    rr(W / 2 - 330, 124, 660, 44, 12); ctx.fillStyle = 'rgba(24,28,44,0.85)'; ctx.fill();
+    const toastW = Math.min(660, W - 36);
+    rr(W / 2 - toastW / 2, 124, toastW, 44, 12); ctx.fillStyle = 'rgba(24,28,44,0.85)'; ctx.fill();
     text(toast, W / 2, 147, 19, '#ffe9c3', 'center');
   }
   if (banner && bannerT > 0) {
