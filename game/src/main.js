@@ -695,7 +695,12 @@ function drawHud() {
   drawMinimap();
   // opening guide checklist (until all three are done)
   if (!(guide.talk && guide.ride && guide.map)) {
-    const rows = [
+    const narrow = W < 560;
+    const rows = narrow ? [
+      [guide.talk, 'E talk to Mayor Mara'],
+      [guide.ride, 'F ride Bramble'],
+      [guide.map, 'M map · follow ✦'],
+    ] : [
       [guide.talk, 'WASD walk · E talk to Mayor Mara, take task 1'],
       [guide.ride, 'F mount Bramble by the plaza — ride, don’t walk'],
       [guide.map, 'M map · follow the ✦ marker and golden route'],
@@ -703,9 +708,9 @@ function drawHud() {
     const gw = Math.min(392, W - 36);
     rr(18, H - 196, gw, 128, 14); ctx.fillStyle = 'rgba(24,28,44,0.82)'; ctx.fill();
     ctx.strokeStyle = 'rgba(255,205,80,0.65)'; ctx.lineWidth = 2; rr(18, H - 196, gw, 128, 14); ctx.stroke();
-    text('✦ First steps — three keys and you’re off', 36, H - 172, 18, '#ffe9a3');
+    text(narrow ? '✦ First steps' : '✦ First steps — three keys and you’re off', 36, H - 172, narrow ? 15 : 18, '#ffe9a3');
     rows.forEach(([done, label], i) =>
-      text((done ? '☑ ' : '☐ ') + label, 36, H - 140 + i * 30, 15.5, done ? '#9fe8b0' : '#fff6e0', 'left', '400'));
+      text((done ? '☑ ' : '☐ ') + label, 36, H - 140 + i * 30, narrow ? 13 : 15.5, done ? '#9fe8b0' : '#fff6e0', 'left', '400'));
   }
   // persistent mount / dismount hint
   let mountHint = null;
@@ -717,18 +722,22 @@ function drawHud() {
     // clamp inside the window at any width; keep clear of the checklist when it fits
     const pillW = Math.min(480, W - 36);
     let pillX = W / 2 - pillW / 2;
-    if (!(guide.talk && guide.ride && guide.map) && W >= 920) pillX = Math.max(pillX, 420);
+    const guideOpen = !(guide.talk && guide.ride && guide.map);
+    if (guideOpen && W >= 920) pillX = Math.max(pillX, 420);
     pillX = Math.max(18, Math.min(W - pillW - 18, pillX));
-    rr(pillX, H - 104, pillW, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
-    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(pillX, H - 104, pillW, 40, 20); ctx.stroke();
-    text(mountHint, pillX + pillW / 2, H - 83, pillW < 440 ? 15 : 18, '#ffe9a3', 'center');
+    // 800-919px: checklist occupies the bottom-left, so stack the pill above it
+    const pillY = guideOpen && W < 920 ? H - 248 : H - 104;
+    rr(pillX, pillY, pillW, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
+    ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(pillX, pillY, pillW, 40, 20); ctx.stroke();
+    text(mountHint, pillX + pillW / 2, pillY + 21, pillW < 340 ? 12.5 : pillW < 440 ? 15 : 18, '#ffe9a3', 'center');
   }
   // bottom hint bar
   const hintW = Math.min(860, W - 36);
   rr(W / 2 - hintW / 2, H - 52, hintW, 38, 12); ctx.fillStyle = 'rgba(24,28,44,0.72)'; ctx.fill();
-  text(W < 920 ? 'WASD move · E talk · F mount · SPACE swing · M map'
+  text(W < 560 ? 'WASD · E talk · F mount · M map'
+    : W < 920 ? 'WASD move · E talk · F mount · SPACE swing · M map'
     : 'WASD move · SHIFT run · E talk / gather / deliver · F ride horse or sail boat · SPACE swing · M map',
-    W / 2, H - 32, 16.5, '#e8ddff', 'center', '400');
+    W / 2, H - 32, W < 560 ? 13 : 16.5, '#e8ddff', 'center', '400');
   if (dialogue) {
     const dlgW = Math.min(860, W - 36), dlgX = W / 2 - dlgW / 2;
     rr(dlgX, H - 196, dlgW, 118, 16); ctx.fillStyle = 'rgba(255,248,232,0.96)'; ctx.fill();
@@ -740,7 +749,7 @@ function drawHud() {
   if (toast && toastT > 0) {
     const toastW = Math.min(660, W - 36);
     rr(W / 2 - toastW / 2, 124, toastW, 44, 12); ctx.fillStyle = 'rgba(24,28,44,0.85)'; ctx.fill();
-    text(toast, W / 2, 147, 19, '#ffe9c3', 'center');
+    text(toast, W / 2, 147, toastW < 420 ? 14 : 19, '#ffe9c3', 'center');
   }
   if (banner && bannerT > 0) {
     ctx.fillStyle = 'rgba(24,28,44,0.55)'; ctx.fillRect(0, H * 0.30, W, 86);
