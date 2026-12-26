@@ -228,6 +228,12 @@ function text(str, x, y, size, color, align = 'left', weight = '700') {
   ctx.fillStyle = 'rgba(20,16,8,0.55)'; ctx.fillText(str, x + 1.5, y + 1.5);
   ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
+// shrink the font until the string fits maxW (narrow windows, long hints)
+function fitSize(str, size, maxW, weight = '700') {
+  ctx.font = weight + ' ' + size + 'px Georgia, "Times New Roman", serif';
+  const w = ctx.measureText(str).width;
+  return w > maxW ? Math.max(10, size * maxW / w) : size;
+}
 function daylight() { // 0 night .. 1 noon
   return Math.max(0, Math.sin(st.time * Math.PI * 2 - Math.PI / 2) * 0.5 + 0.5);
 }
@@ -729,7 +735,8 @@ function drawHud() {
     const pillY = guideOpen && W < 920 ? H - 248 : H - 104;
     rr(pillX, pillY, pillW, 40, 20); ctx.fillStyle = 'rgba(58,42,18,0.88)'; ctx.fill();
     ctx.strokeStyle = '#ffcd50'; ctx.lineWidth = 2; rr(pillX, pillY, pillW, 40, 20); ctx.stroke();
-    text(mountHint, pillX + pillW / 2, pillY + 21, pillW < 340 ? 12.5 : pillW < 440 ? 15 : 18, '#ffe9a3', 'center');
+    text(mountHint, pillX + pillW / 2, pillY + 21,
+      fitSize(mountHint, pillW < 340 ? 12.5 : pillW < 440 ? 15 : 18, pillW - 28), '#ffe9a3', 'center');
   }
   // bottom hint bar
   const hintW = Math.min(860, W - 36);
@@ -749,7 +756,7 @@ function drawHud() {
   if (toast && toastT > 0) {
     const toastW = Math.min(660, W - 36);
     rr(W / 2 - toastW / 2, 124, toastW, 44, 12); ctx.fillStyle = 'rgba(24,28,44,0.85)'; ctx.fill();
-    text(toast, W / 2, 147, toastW < 420 ? 14 : 19, '#ffe9c3', 'center');
+    text(toast, W / 2, 147, fitSize(toast, toastW < 420 ? 14 : 19, toastW - 28), '#ffe9c3', 'center');
   }
   if (banner && bannerT > 0) {
     ctx.fillStyle = 'rgba(24,28,44,0.55)'; ctx.fillRect(0, H * 0.30, W, 86);
